@@ -405,7 +405,11 @@ function renderRank(){
   rank(document.getElementById('cityRank'), D.by_city, null, D.city_targets);
   rank(document.getElementById('supRank'), D.by_sup, 10);
   const ctg = D.city_targets||{};
-  if(ctg.total) document.getElementById('cityGoal').textContent = '月目标 ' + wan(ctg.total) + ' · 已完成 ' + (grandTotal/ctg.total*100).toFixed(1) + '% · 还差 ' + wan(ctg.total-grandTotal);
+  if(view==='today') document.getElementById('cityGoal').textContent = '今日合计 ' + wan(K.today_total);
+  else if(ctg.total){
+    const base = view==='month' ? K.month_total : grandTotal;
+    document.getElementById('cityGoal').textContent = '月目标 ' + wan(ctg.total) + ' · 已完成 ' + (base/ctg.total*100).toFixed(1) + '% · 还差 ' + wan(ctg.total-base);
+  }
 }
 renderRank();
 
