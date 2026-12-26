@@ -325,12 +325,7 @@ document.getElementById('kpis').innerHTML = `
      <div class="date-chips" id="dateChips"></div>
    </div>
  </div>
- <div class="kpi">
-   <div class="lab">本月目标完成率 <span class="tag">总目标</span></div>
-   <div class="val">${goalPct.toFixed(1)}<small>%</small></div>
-   <div class="foot">目标 <b>${wan(goalTotal)}</b> · 已完成 <b>${wan(grandTotal)}</b> · 还差 <b style="color:var(--today)">${wan(goalTotal-grandTotal)}</b></div>
-   <div class="bar-mini"><i style="width:${Math.min(goalPct,100).toFixed(1)}%"></i></div>
- </div>`;
+ <div id="goalKpi"></div>`;
 
 /* ---- 周节奏 ---- */
 const ws = D.week_series, wmax = Math.max(...ws.map(x=>x.amount));
@@ -354,6 +349,31 @@ document.getElementById('xaxis').innerHTML = tr.map((t,i)=>{
 
 /* ---- 排行榜 ---- */
 let view = 'all';
+function renderGoalKpi(){
+  const ctg = D.city_targets||{};
+  const total = ctg.total || goalTotal;
+  const el = document.getElementById('goalKpi');
+  if(view==='today'){
+    el.innerHTML = `
+ <div class="kpi">
+   <div class="lab">今日合计 <span class="tag">今日</span></div>
+   <div class="val">${wan(K.today_total)}</div>
+   <div class="foot">本月目标 <b>${wan(total)}</b> · 月累计 <b>${wan(grandTotal)}</b></div>
+   <div class="bar-mini"><i style="width:${total?Math.min(grandTotal/total*100,100).toFixed(1):0}%"></i></div>
+ </div>`;
+    return;
+  }
+  const base = view==='month' ? K.month_total : grandTotal;
+  const pct = total ? base/total*100 : 0;
+  el.innerHTML = `
+ <div class="kpi">
+   <div class="lab">本月目标完成率 <span class="tag">总目标</span></div>
+   <div class="val">${pct.toFixed(1)}<small>%</small></div>
+   <div class="foot">目标 <b>${wan(total)}</b> · 已完成 <b>${wan(base)}</b> · 还差 <b style="color:var(--today)">${wan(total-base)}</b></div>
+   <div class="bar-mini"><i style="width:${Math.min(pct,100).toFixed(1)}%"></i></div>
+ </div>`;
+}
+renderGoalKpi();
 function rank(el, data, top, targets){
   let list = data.slice(0, top||99);
   const pct = (x, base) => x.target ? `<em class="pc">${(base/x.target*100).toFixed(1)}%</em>` : '';
@@ -552,6 +572,7 @@ document.getElementById('viewSeg').addEventListener('click', e=>{
   else if(view==='today'){ sortKey='today'; sortDir=-1; }
   else { sortKey='total'; sortDir=-1; }
   renderRank();
+  renderGoalKpi();
   updateKpiHighlight();
   renderTable();
 });
