@@ -793,21 +793,9 @@ async function exportShot(){
     const fname='12月冲锋看板-'+D.meta.today.slice(5).replace('-','.')+'.png';
     const isMobile=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
     const isWechat=/MicroMessenger/i.test(navigator.userAgent);
-    const blob=await new Promise(res=>canvas.toBlob(res,'image/png'));
-    // 手机端优先调起系统分享菜单，可直接选「存储到文件」「保存图片」或转发
-    if(isMobile && blob && navigator.share){
-      try{
-        const file=new File([blob],fname,{type:'image/png'});
-        if(!navigator.canShare || navigator.canShare({files:[file]})){
-          await navigator.share({files:[file], title:'12月冲锋看板'});
-          return;
-        }
-      }catch(e){
-        if(e && e.name==='AbortError') return;
-      }
-    }
-    // 电脑端及不支持文件分享的手机：常规下载（微信内不触发，避免跳页）
-    if(!isWechat){
+    if(!isMobile){
+      // 电脑端：直接下载 PNG
+      const blob=await new Promise(res=>canvas.toBlob(res,'image/png'));
       const a=document.createElement('a');
       a.download=fname;
       if(blob){
@@ -819,10 +807,27 @@ async function exportShot(){
         a.href=canvas.toDataURL('image/png');
         document.body.appendChild(a); a.click(); a.remove();
       }
+      shotTip('整页截图已导出');
+      return;
     }
-    // 手机端再弹预览图兜底，可长按保存
-    if(isMobile) showShotPreview(canvas.toDataURL('image/png'));
-    shotTip(isMobile ? '如未自动保存，请长按预览图保存' : '整页截图已导出');
+    // 手机端：先弹可长按保存的预览图，保证一定有落盘途径
+    showShotPreview(canvas.toDataURL('image/png'));
+    shotTip('如未自动保存，请长按预览图保存');
+    // 非微信手机再尝试系统分享（存储到文件 / 保存图片 / 转发），加超时防止卡住
+    if(!isWechat && navigator.share){
+      try{
+        const blob=await new Promise(res=>canvas.toBlob(res,'image/png'));
+        if(blob){
+          const file=new File([blob],fname,{type:'image/png'});
+          if(!navigator.canShare || navigator.canShare({files:[file]})){
+            await Promise.race([
+              navigator.share({files:[file], title:'12月冲锋看板'}),
+              new Promise((_,rej)=>setTimeout(()=>rej(new Error('share timeout')), 3000))
+            ]);
+          }
+        }
+      }catch(e){ /* 分享取消或不支持时，预览图仍可长按保存 */ }
+    }
   }catch(e){
     shotTip('导出失败：'+(e && e.message ? e.message : '请检查网络后重试'), 4000);
   }finally{
