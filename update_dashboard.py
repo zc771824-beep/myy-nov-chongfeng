@@ -596,6 +596,34 @@ def main():
     else:
         gh_write_index(new_html, sha)
         print("\n[OK] 已推送更新到 GitHub Pages。")
+        sync_wecom_secret()
+
+
+def sync_wecom_secret():
+    """本地实跑后把最新的企微凭证同步到 GitHub Secrets，避免云端按钮因授权刷新而过期。"""
+    cfg = os.environ.get("WECOM_CLI_CONFIG_DIR")
+    if not cfg:
+        return
+    pairs = [
+        ("WECOM_ENCRYPTION_KEY", ".encryption_key"),
+        ("WECOM_CREDENTIALS_ENC", "credentials.enc"),
+    ]
+    for secret_name, fname in pairs:
+        fpath = os.path.join(cfg, fname)
+        if not os.path.isfile(fpath):
+            continue
+        try:
+            b64 = base64.b64encode(open(fpath, "rb").read()).decode()
+            r = subprocess.run(
+                ["gh", "secret", "set", secret_name, "--repo", REPO],
+                input=b64, text=True, capture_output=True, timeout=30
+            )
+            if r.returncode == 0:
+                print(f"[OK] 已同步 {secret_name} 到 GitHub Secrets。")
+            else:
+                print(f"[WARN] 同步 {secret_name} 失败（不影响看板）: {r.stderr[:120]}")
+        except Exception as e:
+            print(f"[WARN] 同步 {secret_name} 异常（不影响看板）: {e}")
 
 
 if __name__ == "__main__":
