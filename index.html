@@ -736,6 +736,7 @@ async function exportShot(){
   try{
     await loadHtml2Canvas();
     const wrap=document.querySelector('.wrap');
+    btn.style.visibility='hidden';
     const picker=document.getElementById('dayPicker');
     const pickerShown=picker ? picker.classList.contains('show') : false;
     if(picker) picker.classList.remove('show');
@@ -745,6 +746,7 @@ async function exportShot(){
       backgroundColor:'#F4F7F6', scale:2, useCORS:true, logging:false
     });
     wrap.style.padding=oldPad;
+    btn.style.visibility='';
     if(pickerShown && picker) picker.classList.add('show');
     const a=document.createElement('a');
     a.download='12月冲锋看板-'+D.meta.today.slice(5).replace('-','.')+'.png';
