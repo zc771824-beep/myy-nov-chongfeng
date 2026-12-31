@@ -228,6 +228,23 @@ tr.sumrow td.hl{background:#E3F0ED !important}
 .shot-scroll{width:100%;max-width:640px;flex:1;overflow:auto;border-radius:10px;background:#F4F7F6}
 .shot-scroll img{display:block;width:100%;height:auto;-webkit-touch-callout:default}
 .shot-hint{color:#DDE8E6;font-size:12px;margin-top:10px;text-align:center;line-height:1.6}
+
+/* ---------- 回款后冲锋进度 ---------- */
+#rpCard{margin-top:14px}
+.rp-sums{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+.rp-sum{background:#F7FAF9;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.rp-sum .k{font-size:11px;color:var(--sub)}
+.rp-sum .v{font-size:17px;font-weight:700;color:var(--ink);margin-top:2px}
+.rp-sum .v b{color:var(--brand)}
+.rp-pct{display:flex;align-items:center;gap:8px;min-width:130px}
+.rp-pct .bar{width:66px;height:7px;border-radius:4px;background:#EDF2F1;overflow:hidden;flex:none}
+.rp-pct .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--brand-mid));border-radius:4px}
+.rp-pct span{font-size:12px;font-weight:650;color:var(--brand);white-space:nowrap}
+#rpTbl{min-width:700px}
+#rpTbl td.r{text-align:right}
+#rpTbl td.neg{color:var(--today)}
+#rpTbl .sumrow td{background:#F7FAF9;font-weight:700;color:var(--ink)}
+@media(max-width:760px){.rp-sums{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
 <body>
@@ -296,6 +313,22 @@ tr.sumrow td.hl{background:#E3F0ED !important}
     <input class="search" id="q" placeholder="搜索门店 / 城市 / 督导">
   </div>
   <div class="tw"><table id="tbl"></table></div>
+</div>
+
+<div class="card" id="rpCard">
+  <div class="thead">
+    <div>
+      <h2>12/31 回款后冲锋进度 <span class="hint" id="rpGoal"></span></h2>
+      <div class="note">回款明细为 12/31 静态数据（12 家门店）；覆盖率 = 回款「实际冲锋」 ÷ 看板该门店本月冲锋额，本月冲锋额随看板同步更新</div>
+    </div>
+    <div class="tabs" id="rpTabs">
+      <button data-g="store" class="on">按门店</button>
+      <button data-g="area">按片区</button>
+      <button data-g="owner">按收款户名</button>
+    </div>
+  </div>
+  <div class="rp-sums" id="rpSums"></div>
+  <div class="tw"><table id="rpTbl"></table></div>
 </div>
 
 <footer>
@@ -904,6 +937,70 @@ async function triggerSync(){
     if(btn){btn.disabled=false;btn.textContent='同步数据';}
   }
 }
+
+/* ---------- 12/31 回款后冲锋进度（静态回款明细 + 看板本月冲锋） ---------- */
+const REPAYMENT = [["中集美兰湖金地广场店","上海二区-赵伟",10000,"6227001218830251096","刘虎","中国建设银行"],["康士路店","上海五区-王帝豪",8955,"6227001218830251096","刘虎","中国建设银行"],["广兰路店","上海五区-王帝豪",9993,"6214835657763429","王帝豪","招商银行青岛南京路支行"],["慧华里店","上海五区-王帝豪",9979,"6214835657763429","王帝豪","招商银行青岛南京路支行"],["新凯家园店","上海一区-牛晓东",13969,"6227001218830251096","刘虎","中国建设银行"],["芦恒路店","上海四区-杨斌",20000,"6216226500008418009","杨斌","中国邮政储蓄银行阆中市洪山镇营业所"],["航头路店","上海四区-杨斌",19847,"6216226500008418009","杨斌","中国邮政储蓄银行阆中市洪山镇营业所"],["星汇广场店","上海一区-牛晓东",20000,"6222620620035072155","牛晓东","交通银行郑州市上街支行"],["凉城路店","上海六区-陈久永",9847,"6226660605929336","陈久永","光大银行上海真新支行"],["龙汇路店","上海六区-陈久永",9994,"6226660605929336","陈久永","光大银行上海真新支行"],["三邻桥店","上海二区-赵伟",10000,"6214806601003321520","赵伟","泰隆银行上海航头支行"],["宝山万达店","上海二区-赵伟",10000,"6214806601003321520","赵伟","泰隆银行上海航头支行"]];
+let rpGroup = 'store';
+function rpMonthOf(store){
+  const x = (D.stores||[]).find(v=>v.store===store);
+  return x ? (x.total || 0) : 0;
+}
+function rpPctHtml(pay, month){
+  if(!month) return '<span style="color:var(--faint)">—</span>';
+  const p = pay/month*100;
+  return '<div class="rp-pct"><div class="bar"><i style="width:'+Math.min(p,100).toFixed(1)+'%"></i></div><span>'+p.toFixed(1)+'%</span></div>';
+}
+function renderRepayment(){
+  const items = REPAYMENT.map(r=>({
+    store:r[0], area:r[1], pay:r[2], account:r[3], owner:r[4], bank:r[5],
+    month:rpMonthOf(r[0])
+  }));
+  const paySum = items.reduce((a,b)=>a+b.pay,0);
+  const monSum = items.reduce((a,b)=>a+b.month,0);
+  document.getElementById('rpGoal').textContent = '回款 '+wan(paySum)+' · 本月冲锋 '+wan(monSum)+' · 覆盖率 '+(monSum?(paySum/monSum*100).toFixed(1):'0.0')+'%';
+  document.getElementById('rpSums').innerHTML = [
+    ['回款门店', '<b>'+items.length+'</b> 家'],
+    ['回款实际冲锋', '<b>'+wan(paySum)+'</b>'],
+    ['对应本月冲锋', '<b>'+wan(monSum)+'</b>'],
+    ['整体覆盖率', '<b>'+(monSum?(paySum/monSum*100).toFixed(1):'0.0')+'%</b>']
+  ].map(x=>'<div class="rp-sum"><div class="k">'+x[0]+'</div><div class="v">'+x[1]+'</div></div>').join('');
+  let groups;
+  if(rpGroup==='store'){
+    groups = items.slice().sort((a,b)=>b.pay-a.pay).map(x=>({
+      name:x.store, sub:x.area+' · '+x.owner, cnt:1, pay:x.pay, month:x.month,
+      extra:x.month>0 ? (x.month-x.pay) : null
+    }));
+  }else{
+    const key = rpGroup==='area' ? 'area' : 'owner';
+    const m = {};
+    items.forEach(x=>{
+      const k = x[key];
+      if(!m[k]) m[k] = {name:k, cnt:0, pay:0, month:0};
+      m[k].cnt++; m[k].pay += x.pay; m[k].month += x.month;
+    });
+    groups = Object.values(m).sort((a,b)=>b.pay-a.pay);
+    groups.forEach(x=>{x.extra = x.month-x.pay;});
+  }
+  const head = rpGroup==='store'
+    ? '<tr><th>门店</th><th>片区 · 收款户名</th><th class="r">回款实际冲锋</th><th class="r">看板本月冲锋</th><th>回款覆盖率</th><th class="r">本月冲锋 - 回款</th></tr>'
+    : '<tr><th>'+(rpGroup==='area'?'片区':'收款户名')+'</th><th class="r">门店数</th><th class="r">回款实际冲锋</th><th class="r">看板本月冲锋</th><th>回款覆盖率</th><th class="r">本月冲锋 - 回款</th></tr>';
+  const body = groups.map(x=>{
+    const diff = x.extra===null ? '—' : (x.extra<0 ? '<span class="neg">'+fmt(x.extra)+'</span>' : fmt(x.extra));
+    return rpGroup==='store'
+      ? '<tr><td class="nm">'+esc(x.name)+'</td><td>'+esc(x.sub)+'</td><td class="r">'+fmt(x.pay)+'</td><td class="r">'+fmt(x.month)+'</td><td>'+rpPctHtml(x.pay,x.month)+'</td><td class="r">'+diff+'</td></tr>'
+      : '<tr><td class="nm">'+esc(x.name)+'</td><td class="r">'+x.cnt+'</td><td class="r">'+fmt(x.pay)+'</td><td class="r">'+fmt(x.month)+'</td><td>'+rpPctHtml(x.pay,x.month)+'</td><td class="r">'+diff+'</td></tr>';
+  }).join('');
+  const totDiff = monSum - paySum;
+  const foot = '<tr class="sumrow"><td>合计</td>'+(rpGroup==='store'?'<td></td>':'<td class="r">'+items.length+'</td>')+'<td class="r">'+fmt(paySum)+'</td><td class="r">'+fmt(monSum)+'</td><td>'+rpPctHtml(paySum,monSum)+'</td><td class="r">'+(totDiff<0?'<span class="neg">'+fmt(totDiff)+'</span>':fmt(totDiff))+'</td></tr>';
+  document.getElementById('rpTbl').innerHTML = head + body + foot;
+}
+document.getElementById('rpTabs').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  rpGroup = b.dataset.g;
+  [...e.currentTarget.children].forEach(x=>x.classList.toggle('on', x===b));
+  renderRepayment();
+});
+renderRepayment();
 </script>
 </body>
 </html>
