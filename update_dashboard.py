@@ -29,6 +29,7 @@ from zoneinfo import ZoneInfo
 DOCID = "s3_AfwAAQZWAKMCNThWRDXuCTJiNgaOh"
 SHEET_DAILY = "12月冲锋-美团"
 SHEET_BASE = "基本面信息"
+SHEET_REPAY = "12月回款明细"
 REPO = "zc771824-beep/myy-nov-chongfeng"
 REPO_DIR = os.path.expanduser("~/.workbuddy/myy-nov-automation/repo")
 MIN_AMOUNT = 900  # 剔除实付金额小于 900 的记录
@@ -113,6 +114,31 @@ def fetch_mapping():
             city = city[0] if city else ""
         mapping[name] = {"city": city, "supervisor": sup}
     return mapping
+
+
+def fetch_repayment():
+    """拉取企微「12月回款明细」全表，返回 [[门店,片区,实际冲锋,回款账户,户名,开户行], ...]。"""
+    sql = (
+        f"SELECT `门店`, `片区`, `实际冲锋`, `回款账户`, `户名`, `开户行` "
+        f"FROM `{SHEET_REPAY}` LIMIT 2000"
+    )
+    rows = wecom_query([sql])[0]
+    out = []
+    for r in rows:
+        name = r.get("门店") or ""
+        if not name:
+            continue
+        try:
+            amt = float(r.get("实际冲锋") or 0)
+        except (TypeError, ValueError):
+            amt = 0.0
+        if amt == int(amt):
+            amt = int(amt)
+        out.append([
+            name, r.get("片区") or "", amt, str(r.get("回款账户") or ""),
+            r.get("户名") or "", r.get("开户行") or "",
+        ])
+    return out
 
 
 def fetch_daily(date_str):
@@ -405,7 +431,21 @@ def patch_template(html):
     html = html.replace("11月日冲锋走势", "12月日冲锋走势")
     # 12 月在营门店数按用户提供的目标表（165 家）作为覆盖率分母
     html = html.replace('"base_total":219', '"base_total":165')
+    # 回款板块改为动态同步企微子表，去掉静态日期措辞
+    html = html.replace("12/31 回款后冲锋进度", "回款后冲锋进度")
+    html = html.replace(
+        "回款明细为 12/31 静态数据（12 家门店）；覆盖率 = 回款「实际冲锋」 ÷ 看板该门店本月冲锋额，本月冲锋额随看板同步更新",
+        "回款明细取自企微表「12月回款明细」子表，随看板同步更新；覆盖率 = 回款「实际冲锋」 ÷ 看板该门店本月冲锋额",
+    )
     return html
+
+
+def patch_repayments(html, rows):
+    """替换页面中的 REPAYMENT 静态数组，使回款板块随同步更新。"""
+    if rows is None or not re.search(r"const REPAYMENT = \[.*?\];", html, re.S):
+        return html
+    arr = json.dumps(rows, ensure_ascii=False, separators=(",", ":"))
+    return re.sub(r"const REPAYMENT = \[.*?\];", "const REPAYMENT = " + arr + ";", html, count=1, flags=re.S)
 
 
 def write_D(html, D):
@@ -565,6 +605,14 @@ def main():
             })
     recompute(D, today_mmdd)
 
+    # ---- 回款明细（企微子表，随每次同步更新看板回款板块）----
+    try:
+        repayment = fetch_repayment()
+        print(f"    企微回款明细: {len(repayment)} 家 / {sum(r[2] for r in repayment):g} 元")
+    except Exception as e:
+        print(f"  ⚠️ 回款明细读取失败，保留看板原有回款数据: {e}")
+        repayment = None
+
     # 输出摘要
     print("\n========== 更新摘要 ==========")
     for rl in rollover_log:
@@ -588,6 +636,8 @@ def main():
         return
 
     new_html = write_D(html, D)
+    if repayment is not None:
+        new_html = patch_repayments(new_html, repayment)
     output_path = _arg("--output")
     if output_path:
         with open(output_path, "w", encoding="utf-8") as f:
